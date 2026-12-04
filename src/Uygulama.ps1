@@ -83,11 +83,16 @@ function Apply-Settings($h) {
 
 function Set-Startup([bool]$on) {
     if ($on) {
+        # Kısayol yalnızca "Agaci Baslat.bat" dosyasını açar; PowerShell'i doğrudan çağırmaz.
+        # (Gizli PowerShell başlatan kısayollar antivirüsler tarafından zararlı sanılabiliyor.)
+        $bat = Join-Path $rootDir 'Agaci Baslat.bat'
         $sh = New-Object -ComObject WScript.Shell
         $l = $sh.CreateShortcut($startupLnk)
-        $l.TargetPath = Join-Path $env:WINDIR 'System32\conhost.exe'
-        $l.Arguments = "--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -STA -File `"$scriptPath`""
+        $l.TargetPath = $bat
+        $l.Arguments = ''
+        $l.WorkingDirectory = $rootDir
         $l.WindowStyle = 7
+        $l.Description = 'Yılbaşı Ağacı'
         $l.Save()
     } else {
         Remove-Item $startupLnk -ErrorAction SilentlyContinue

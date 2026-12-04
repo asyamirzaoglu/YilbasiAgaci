@@ -67,7 +67,10 @@ Ayarlar ve işlenmiş yüz `%APPDATA%\YilbasiAgaci` klasöründe saklanır.
 - **"Windows bilgisayarınızı korudu" uyarısı:** Program imzasız olduğu için çıkar.
   **Ek bilgi → Yine de çalıştır** deyin.
 - **Antivirüs uyarısı:** Program PowerShell'i görünmez pencerede çalıştırdığı için bazı
-  antivirüsler uyarı verebilir. Kodun tamamı bu depoda açıktır.
+  antivirüsler uyarı verebilir. Kodun tamamı bu depoda açıktır. Eski sürümlerin
+  "Bilgisayar açılınca başlat" kısayolu (`Yilbasi Agaci.lnk`) bazı antivirüslerce zararlı
+  sanılabiliyordu; güncel sürümde kısayol yalnızca `Agaci Baslat.bat` dosyasını açar.
+  Eski kısayolu silip seçeneği yeniden açmanız yeterlidir.
 - **Ağaç açılmıyor:** ZIP'i klasöre çıkardığınızdan ve `gorseller` klasörünün
   `Agaci Baslat.bat` ile aynı yerde olduğundan emin olun.
 - **Fotoğrafta yüz bulunamadı:** Yüzün daha büyük ve önden göründüğü bir fotoğraf deneyin.
