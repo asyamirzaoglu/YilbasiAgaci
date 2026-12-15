@@ -17,23 +17,60 @@ public class DeskKeeper : NativeWindow {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder sb, int max);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    static readonly IntPtr HWND_TOP = IntPtr.Zero;
+    static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+    static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+    const uint GW_HWNDLAST = 1, GW_HWNDPREV = 3;
 
-    // 1: masaüstü önde, 2: bu programın kendi penceresi/menüsü önde, 0: başka bir uygulama önde
+    static string ClassOf(IntPtr h) {
+        System.Text.StringBuilder sb = new System.Text.StringBuilder(256);
+        GetClassName(h, sb, 256);
+        return sb.ToString();
+    }
+    static bool IsDesktopClass(string c) { return c == "Progman" || c == "WorkerW"; }
+
+    // Görev çubuğu, Başlat menüsü, Alt+Tab gibi Windows parçaları öne gelince ağacın yerini değiştirmeyiz.
+    static readonly string[] ShellClasses = {
+        "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow",
+        "TopLevelWindowForOverflowXamlIsland", "Windows.UI.Core.CoreWindow",
+        "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskListThumbnailWnd",
+        "ForegroundStaging", "Xaml_WindowedPopupClass"
+    };
+
+    // 1: masaüstü önde, 0: başka bir uygulama önde,
+    // 2: ağacı yerinde bırak (bu programın kendi penceresi/menüsü, görev çubuğu, Başlat menüsü,
+    //    simge durumuna küçültülmüş pencere ya da önde hiçbir pencere yok)
     public static int ForegroundState() {
         IntPtr f = GetForegroundWindow();
-        if (f == IntPtr.Zero) return 0;
+        if (f == IntPtr.Zero) return 2;
         uint pid; GetWindowThreadProcessId(f, out pid);
         if (pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id) return 2;
-        System.Text.StringBuilder sb = new System.Text.StringBuilder(64);
-        GetClassName(f, sb, 64);
-        string c = sb.ToString();
-        return (c == "WorkerW" || c == "Progman") ? 1 : 0;
+        string c = ClassOf(f);
+        if (IsDesktopClass(c)) return 1;
+        if (IsIconic(f) || Array.IndexOf(ShellClasses, c) >= 0) return 2;
+        return 0;
     }
-    // Masaüstü öne gelince ağacı masaüstünün üstüne çıkar, başka uygulamaya geçince geri arkaya al
+
+    // Ağacın normal yeri: masaüstünün hemen üstü, bütün pencerelerin arkası.
+    // (HWND_BOTTOM kullanınca ağaç bazen masaüstünün de arkasına düşüp kayboluyordu.)
+    // En alttan yukarı doğru masaüstü olmayan ilk pencereyi bulup ağacı onun hemen altına koyarız.
+    IntPtr AboveDesktop() {
+        IntPtr h = GetWindow(Handle, GW_HWNDLAST);
+        int guard = 0;
+        while (h != IntPtr.Zero && guard++ < 5000) {
+            if (h != Handle && !IsDesktopClass(ClassOf(h))) return h;
+            h = GetWindow(h, GW_HWNDPREV);
+        }
+        return HWND_TOP;
+    }
+
+    // Masaüstü öne gelince (Win+D, masaüstüne tıklama) ağacı her şeyin üstüne çıkar,
+    // başka uygulamaya geçince geri masaüstünün hemen üstüne al
     public void ShowOverDesktop(bool on) {
-        if (on) { KeepBottom = false; SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
-        else { SetWindowPos(Handle, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); KeepBottom = true; SendToBottom(); }
+        if (on) { KeepBottom = false; SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
+        else { SetWindowPos(Handle, HWND_NOTOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); KeepBottom = true; SendToBottom(); }
     }
 
     public bool KeepBottom = true;
@@ -45,13 +82,14 @@ public class DeskKeeper : NativeWindow {
         SetWindowLong(h, -20, (ex | 0x80) & ~0x40000);
         if (KeepBottom) SendToBottom();
     }
+    // Ağacı masaüstünün hemen üstüne, pencerelerin arkasına yerleştirir
     public void SendToBottom() {
-        SetWindowPos(Handle, HWND_BOTTOM, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        SetWindowPos(Handle, AboveDesktop(), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
     }
     protected override void WndProc(ref Message m) {
         if (m.Msg == 0x0046 && KeepBottom) {
             WINDOWPOS wp = (WINDOWPOS)Marshal.PtrToStructure(m.LParam, typeof(WINDOWPOS));
-            wp.hwndInsertAfter = HWND_BOTTOM;
+            wp.hwndInsertAfter = AboveDesktop();
             wp.flags &= ~0x0004u;
             Marshal.StructureToPtr(wp, m.LParam, false);
         }

@@ -95,6 +95,9 @@ $timer.Add_Tick({
             $want = ($fs -eq 1)
             if ($want -ne $script:overDesk) { $script:overDesk = $want; $script:keeper.ShowOverDesktop($want) }
         }
+        # Arada bir yerini tazele: bilgisayar yeni açıldığında masaüstü ağaçtan sonra
+        # oluşup ağacın üstüne geçebiliyor.
+        if ($script:tick % 64 -eq 0 -and -not $script:overDesk) { $script:keeper.SendToBottom() }
     }
     if ($confetti.Count -gt 0) {
         for ($i = $confetti.Count - 1; $i -ge 0; $i--) {
